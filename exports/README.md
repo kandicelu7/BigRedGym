@@ -55,6 +55,31 @@ Both stages fresh, e.g. for `tripedal_pronk`:
 by seed: of 5 stage-1 seeds of the even-load setting, one (seed 2) passed every
 criterion. Train several seeds and pick with the evaluations below.
 
+### Training from scratch (one stage, staff code)
+
+These tasks need only `gym/envs/go2/go2osc.py`, `gym/envs/go2/go2osc_config.py`
+and the registration in `gym/envs/__init__.py` on top of the staff code (no
+`--init_from`, no checkpoints). Recommended: `go2osc_track_curriculum_100hz`.
+
+    uv run --frozen scripts/train.py --task=go2osc_track_curriculum_100hz \
+        --device=cuda:0 --headless --seed=4
+
+| Task | Physics | Iterations | What it adds |
+|---|---|---|---|
+| `go2osc_baseline` | 500 Hz | 2000 | baseline rewards, sim-to-real package, 95% torque/speed limits, full pushes from the start |
+| `go2osc_baseline_curriculum` | 500 Hz | 2000 | pushes ramp in over iterations 0-500; stops and at-rest starts ramp in over 800-1200 |
+| `go2osc_baseline_curriculum_100hz` | 100 Hz | 2500 | the same curricula, plus a joint-speed penalty above 85% of each joint's limit |
+| `go2osc_track_curriculum_100hz` | 100 Hz | 2500 | plus stronger speed and heading tracking |
+| `go2osc_even_curriculum_100hz` | 100 Hz | 2500 | plus the even-load reward |
+
+The curricula count control steps and assume the default 4096 robots. Batch 9
+(5 seeds of each 100 Hz task, about 21 min each on a molab GPU) passed every
+criterion in 1/5 track seeds (seed 4) and 1/5 even seeds (seed 3), and 0/5 baseline
+seeds. Criteria: falls ≤1% at 0.5-2 m/s, speed ratio ≥0.85, push falls ≤10%,
+start/stop falls ≤2%, yaw ratio 0.7-1.3, lean ≤3°, time above the speed limit at
+500 Hz ≤0.005%. Train about 3 seeds and pick with the evaluations below.
+`go2osc_baseline` (no curricula) learned a two-leg hop on FL+RL.
+
 Export a bundle from a trained run:
 
     uv run --frozen scripts/export_course_bundle.py --task <task> --load_run <run> \
@@ -71,9 +96,10 @@ One run (`--task <task> --load_run <run>`):
 Both bundles were checked closed-loop in simulation through the go2_deploy code
 (`load_bundle`, `lowstate_to_obs`, `RLController`) with this custom
 implementation: no falls, tracking at 1 and 1.5 m/s, clean stop and restart,
-frequency change, R1/L1 held speed and stick takeover. At 0.5-2 m/s both
-stay within the joint speed and torque limits (measured at 3, 4.5 and 6 Hz for
-`tripedal_pronk`, 3.75 Hz for `tripedal_trot`).
+frequency change, R1/L1 held speed and stick takeover. Torque stays within
+95% of the limit (it is clipped in training). Joint speed, checked at every
+500 Hz physics step at 1-2.5 m/s and 3-6 Hz, passes the limit only in brief
+calf spikes: peak 1.36x the limit, 0.04-0.06% of the time.
 
 ## Customizations (vs. go2trot)
 
