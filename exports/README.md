@@ -14,6 +14,22 @@ Each bundle (go2_deploy format, `policy_bundle.load_bundle`) holds `policy.pt`
 limits, oscillator settings). Custom implementation:
 `go2_deploy/custom_implementation/tripedal.py`.
 
+## Deploying on the staff branch `test-11-19`
+
+Copy `go2_deploy/custom_implementation/tripedal.py` to
+`go2_deploy/custom_implementation/tripedal_implementation_file.py` (the name
+that branch's `import_custom_impl.py` loads), plus the `gym/envs/go2/go2osc*.py`
+files and `gym/envs/__init__.py`. Then:
+
+    uv run --extra unitree_sdk python -m go2_deploy.deploy <nic> --bundle exports/tripedal_pronk
+    uv run --frozen python scripts/deploy_go2_remote.py --bundle exports/tripedal_pronk --host unitree@10.42.0.1
+
+The bundle sets the task name, gains, pose, scaling and oscillator settings,
+and the custom implementation turns action smoothing off, so `deploy_config.py`
+needs no changes. Export new policies with `scripts/export_course_bundle.py`,
+not `export_go2_policy.py`, which writes go2trot's default pose and no
+oscillator settings.
+
 ## Training (task names, iterations, commits)
 
 | Policy | Stage 1 | Stage 2 (fine-tune) |
@@ -83,7 +99,7 @@ start/stop falls ≤2%, yaw ratio 0.7-1.3, lean ≤3°, time above the speed lim
 Export a bundle from a trained run:
 
     uv run --frozen scripts/export_course_bundle.py --task <task> --load_run <run> \
-        --out exports/<name> [--frequency 3.0] [--max_speed 2.0]
+        --out logs/policies/<name> [--frequency 3.0] [--max_speed 2.0]
 
 ## Evaluation (simulation)
 
@@ -108,7 +124,8 @@ calf spikes: peak 1.36x the limit, 0.04-0.06% of the time.
   phase_obs (8: cos then sin of each leg's oscillator phase, front-right 0),
   osc_omega (1: oscillator frequency in Hz). Scaling in `deploy_meta.json`.
 - **Oscillators** run in the custom implementation from the measured foot forces
-  (Tegotae feedback), 5 steps per 10 ms control step as in training. The body
+  (Tegotae feedback), stepped as often per 10 ms control step as in training
+  (the bundle's `osc.substeps`: 5 at 500 Hz physics, 1 at 100 Hz). The body
   weight in foot-sensor units is calibrated while the robot stands on four legs
   (INTERMEDIATE, or the first 0.2 s after A from RECOVERY). Assumed
   `foot_force` order: FR, FL, RR, RL (please check by lifting each foot).
@@ -119,8 +136,9 @@ calf spikes: peak 1.36x the limit, 0.04-0.06% of the time.
   the forward command ramps at 2 m/s^2; no sideways command; turning (up to
   1 rad/s) only while walking.
 - **Gains and pose:** kp 20, kd 0.5, thigh default 0.66 rad (from the bundle).
-- **Action smoothing must be off:** `DeployConfig.exp_moving_avg = False`
-  (training had none; every simulated robot fell with it on).
+- **Action smoothing is turned off by the custom implementation** at its first
+  control step (`DeployConfig.exp_moving_avg` defaults to True; training had
+  none, and every simulated robot fell with it on).
 
 ## Controls
 

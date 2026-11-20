@@ -16,6 +16,7 @@ Usage:
 
 import argparse
 import hashlib
+import inspect
 import json
 import os
 import sys
@@ -64,7 +65,8 @@ def main():
     import play
 
     import gym.envs.go2.go2osc_config  # noqa: F401  (registers the study tasks)
-    from gym.utils.helpers import GYM_ROOT_DIR
+    from gym.utils.helpers import GYM_ROOT_DIR, get_load_path
+    from gym.utils.task_registry import task_registry
 
     play_argv = [
         "--task",
@@ -73,7 +75,6 @@ def main():
         args.load_run,
         "--headless",
         "--no-keyboard",
-        "--no-record",
         "--num_envs",
         "1",
         "--device",
@@ -81,8 +82,18 @@ def main():
         "--checkpoint",
         str(args.checkpoint),
     ]
+    # Works with this branch's play.py and with the staff's, which has no
+    # video recording (so no --no-record) and returns only (env, runner).
+    if "--record" in inspect.getsource(play.get_play_args):
+        play_argv.append("--no-record")
     with torch.no_grad():
-        env, runner, load_path = play.setup(play.get_play_args(play_argv))
+        env, runner = play.setup(play.get_play_args(play_argv))[:2]
+    _, train_cfg = task_registry.get_cfgs(args.task)
+    load_path = get_load_path(
+        name=train_cfg.runner.experiment_name,
+        load_run=args.load_run,
+        checkpoint=args.checkpoint,
+    )
     names = list(env.actuated_dof_names)
     expected = [
         f"{leg}_{j}_joint"

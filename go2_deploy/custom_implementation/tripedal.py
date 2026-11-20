@@ -32,8 +32,8 @@ What differs from go2trot:
 - Body weight in foot-sensor units is calibrated while the robot stands on
   four legs before the policy starts (INTERMEDIATE, or the first 0.2 s of
   CUSTOM_CTRL if switched straight from RECOVERY).
-- Please run with DeployConfig.exp_moving_avg = False (training had no action
-  smoothing); kp, kd and the default pose come from the bundle.
+- Action smoothing (DeployConfig.exp_moving_avg) is turned off by this file:
+  training had none. kp, kd and the default pose come from the bundle.
 """
 
 import math
@@ -114,7 +114,6 @@ def get_custom_buffers_dict():
         "osc_weight": None,  # foot-sensor reading equal to the body weight
         "osc_weight_samples": [],
         "osc_buttons": (0, 0),  # last (Y, B) state, for press detection
-        "osc_warned": False,
         "held_speed": 0.0,  # [m/s] set by R1 / L1
         "speed_buttons": (0, 0),  # last (R1, L1) state
     }
@@ -193,15 +192,16 @@ def update_custom_buffers(main_controller, t):
     if msg is None:
         return
     p = _params(mc)
-    if not mc.osc_warned:
-        mc.osc_warned = True
-        if getattr(mc.cfg, "exp_moving_avg", False):
-            print(
-                "[tripedal] WARNING: exp_moving_avg is on; these policies were "
-                "trained without action smoothing (robots fell in simulation "
-                "with it on). Set DeployConfig.exp_moving_avg = False.",
-                flush=True,
-            )
+    if getattr(mc.cfg, "exp_moving_avg", False):
+        # These policies were trained without action smoothing (every
+        # simulated robot fell with it on), so turn it off. This runs before
+        # the control loop's smoothing step, so no smoothed action is sent.
+        mc.cfg.exp_moving_avg = False
+        print(
+            "[tripedal] exp_moving_avg turned off: these policies were "
+            "trained without action smoothing.",
+            flush=True,
+        )
     if mc._state.name != "CUSTOM_CTRL":
         # Standing on four legs before the policy starts: calibrate, and start
         # the next run from rest.
