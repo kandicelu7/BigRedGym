@@ -45,6 +45,15 @@ config_dict = {
     "Go2OscHindLockedOmegaCfg": ".go2.go2osc_config",
     "Go2OscFrontLockedOmegaStraightCfg": ".go2.go2osc_config",
     "Go2OscFrontLockedOmegaRobustCfg": ".go2.go2osc_config",
+    # Deployable tasks (go2osc_config.py names them; go2_deploy needs them here)
+    "Go2OscBaselineCfg": ".go2.go2osc_config",
+    "Go2OscBaselineCurriculumCfg": ".go2.go2osc_config",
+    "Go2OscBaselineCurriculum100HzCfg": ".go2.go2osc_config",
+    "Go2OscTrackCurriculum100HzCfg": ".go2.go2osc_config",
+    "Go2OscEvenCurriculum100HzCfg": ".go2.go2osc_config",
+    "Go2OscTripedalPronkCfg": ".go2.go2osc_config",
+    "Go2OscTripedalPronkFtCfg": ".go2.go2osc_config",
+    "Go2OscTripedalTrotFtCfg": ".go2.go2osc_config",
 }
 
 runner_config_dict = {
@@ -70,6 +79,14 @@ runner_config_dict = {
     "Go2OscFrontLockedOmegaGait2RunnerCfg": ".go2.go2osc_config",
     "Go2OscFrontLockedOmegaStraightRunnerCfg": ".go2.go2osc_config",
     "Go2OscFrontLockedOmegaRobustRunnerCfg": ".go2.go2osc_config",
+    "Go2OscBaselineRunnerCfg": ".go2.go2osc_config",
+    "Go2OscBaselineCurriculumRunnerCfg": ".go2.go2osc_config",
+    "Go2OscBaselineCurriculum100HzRunnerCfg": ".go2.go2osc_config",
+    "Go2OscTrackCurriculum100HzRunnerCfg": ".go2.go2osc_config",
+    "Go2OscEvenCurriculum100HzRunnerCfg": ".go2.go2osc_config",
+    "Go2OscTripedalPronkRunnerCfg": ".go2.go2osc_config",
+    "Go2OscTripedalPronkFtRunnerCfg": ".go2.go2osc_config",
+    "Go2OscTripedalTrotFtRunnerCfg": ".go2.go2osc_config",
 }
 
 task_dict = {
@@ -147,6 +164,15 @@ task_dict = {
         "Go2OscFrontLockedOmegaRobustCfg",
         "Go2OscFrontLockedOmegaRobustRunnerCfg",
     ],
+    # Deployable tasks: literal, so a run's saved gym/envs declares them
+    "go2osc_baseline": ["Go2Osc", "Go2OscBaselineCfg", "Go2OscBaselineRunnerCfg"],
+    "go2osc_baseline_curriculum": ["Go2Osc", "Go2OscBaselineCurriculumCfg", "Go2OscBaselineCurriculumRunnerCfg"],
+    "go2osc_baseline_curriculum_100hz": ["Go2Osc", "Go2OscBaselineCurriculum100HzCfg", "Go2OscBaselineCurriculum100HzRunnerCfg"],
+    "go2osc_track_curriculum_100hz": ["Go2Osc", "Go2OscTrackCurriculum100HzCfg", "Go2OscTrackCurriculum100HzRunnerCfg"],
+    "go2osc_even_curriculum_100hz": ["Go2Osc", "Go2OscEvenCurriculum100HzCfg", "Go2OscEvenCurriculum100HzRunnerCfg"],
+    "go2osc_wide_tripedal_pronk": ["Go2Osc", "Go2OscTripedalPronkCfg", "Go2OscTripedalPronkRunnerCfg"],
+    "go2osc_wide_even2.5_deploy_track_clip_ft2": ["Go2Osc", "Go2OscTripedalPronkFtCfg", "Go2OscTripedalPronkFtRunnerCfg"],
+    "go2osc_wide_deploy_robust_clip_ft2": ["Go2Osc", "Go2OscTripedalTrotFtCfg", "Go2OscTripedalTrotFtRunnerCfg"],
 }
 
 
@@ -182,6 +208,8 @@ for task_name, (config_class, runner_config_class) in {
     **SWEEP_TASKS,
     **STUDY_TASKS,
 }.items():
+    if task_name in task_dict:  # declared literally above
+        continue
     task_registry.register(
         task_name,
         _loaded["Go2Osc"],

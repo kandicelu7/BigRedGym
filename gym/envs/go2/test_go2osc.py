@@ -211,3 +211,75 @@ def test_joint_speed_penalty_counts_only_the_share_above_the_soft_limit(monkeypa
     task.dof_vel = torch.tensor([[8.0, -16.0], [10.5, -19.0]])
     penalty = task._reward_joint_speed_limit()
     assert torch.allclose(penalty, torch.tensor([0.0, -(0.20 + 0.10)]))
+
+
+def test_deploy_config_matches_training():
+    """Each CustomConfig in go2_deploy/custom_implementation/tripedal.py
+    states its task's training settings explicitly; check them against the
+    task configs, and that the saved registry declares the task literally
+    (go2_deploy loads a run's env through that declaration)."""
+    import ast
+    from pathlib import Path
+
+    from go2_deploy.utility.import_custom_impl import load_custom_impl
+    from gym.envs import task_dict
+    from gym.utils.task_registry import task_registry
+
+    def scale(value, size):
+        value = torch.as_tensor(value, dtype=torch.float).flatten()
+        return value.expand(size) if value.numel() == 1 else value
+
+    init = Path(__file__).resolve().parents[1] / "__init__.py"
+    literal = {
+        node.targets[0].id: ast.literal_eval(node.value)
+        for node in ast.parse(init.read_text()).body
+        if isinstance(node, ast.Assign)
+        and getattr(node.targets[0], "id", None) == "task_dict"
+    }["task_dict"]
+
+    tasks = [
+        "go2osc_wide_even2.5_deploy_track_clip_ft2",
+        "go2osc_wide_deploy_robust_clip_ft2",
+        "go2osc_wide_tripedal_pronk",
+        "go2osc_baseline",
+        "go2osc_baseline_curriculum",
+        "go2osc_baseline_curriculum_100hz",
+        "go2osc_track_curriculum_100hz",
+        "go2osc_even_curriculum_100hz",
+    ]
+    for task in tasks:
+        assert task in literal and task in task_dict, task
+        impl = load_custom_impl(task)
+        env_cfg, train_cfg = task_registry.get_cfgs(task)
+        assert impl.obs_vector == list(train_cfg.actor.obs), task
+        assert train_cfg.actor.actions == ["dof_pos_target"]
+        angles = env_cfg.init_state.default_joint_angles
+        assert impl.default_dof_pos == 4 * [
+            angles["hip"], angles["thigh"], angles["calf"]
+        ], task
+        sizes = {"commands": 3, "base_ang_vel": 3, "projected_gravity": 3}
+        sizes.update({n: 12 for n in ("dof_pos_obs", "dof_vel", "dof_pos_target")})
+        sizes.update(impl.custom_obs_sizes)
+        for name in impl.obs_vector + ["dof_pos_target"]:
+            trained = getattr(env_cfg.scaling, name, 1.0)
+            assert torch.allclose(
+                scale(getattr(impl.DeployScaling, name), sizes[name]),
+                scale(trained, sizes[name]),
+            ), (task, name)
+        control, osc = env_cfg.control, env_cfg.osc
+        assert impl.kp == control.stiffness["hip"] == control.stiffness["calf"]
+        assert impl.kd == control.damping["hip"] == control.damping["calf"]
+        assert impl.substeps == control.desired_sim_frequency // control.ctrl_frequency
+        assert impl.lock_pos == env_cfg.leg_lock.poses[env_cfg.leg_lock.pose]
+        assert impl.stop_threshold == osc.stop_threshold
+        assert impl.stand_frequency == osc.stand_omega
+        assert impl.frequency_rate == osc.omega_rate
+        assert (impl.coupling, impl.offset) == (osc.coupling, osc.offset)
+        assert (impl.coupling_stop, impl.offset_stop) == (
+            osc.coupling_stop,
+            osc.offset_stop,
+        )
+        assert impl.command_limits["yaw_vel"] == env_cfg.commands.ranges.yaw_vel
+        assert impl.command_limits["lin_vel_y"] == env_cfg.commands.ranges.lin_vel_y
+        lo, hi = osc.omega_range
+        assert lo <= impl.frequency <= hi

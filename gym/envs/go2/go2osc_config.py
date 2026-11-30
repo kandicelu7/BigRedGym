@@ -773,3 +773,35 @@ STUDY_TASKS = {
     **{study_task_name(s, True): study_cfgs(s, True) for s in WIDE_SETTINGS},
     **{name: study_cfgs(name) for name in HARDWARE_TASKS},
 }
+
+# The deployable tasks under fixed class names, declared literally in
+# gym/envs/__init__.py. go2_deploy loads a policy's env from the run's saved
+# gym/envs, and finds a task only through those literal declarations.
+Go2OscBaselineCfg, Go2OscBaselineRunnerCfg = STUDY_TASKS["go2osc_baseline"]
+(
+    Go2OscBaselineCurriculumCfg,
+    Go2OscBaselineCurriculumRunnerCfg,
+) = STUDY_TASKS["go2osc_baseline_curriculum"]
+(
+    Go2OscBaselineCurriculum100HzCfg,
+    Go2OscBaselineCurriculum100HzRunnerCfg,
+) = STUDY_TASKS["go2osc_baseline_curriculum_100hz"]
+(
+    Go2OscTrackCurriculum100HzCfg,
+    Go2OscTrackCurriculum100HzRunnerCfg,
+) = STUDY_TASKS["go2osc_track_curriculum_100hz"]
+(
+    Go2OscEvenCurriculum100HzCfg,
+    Go2OscEvenCurriculum100HzRunnerCfg,
+) = STUDY_TASKS["go2osc_even_curriculum_100hz"]
+# Batch 8: tripedal_pronk in one stage (500 Hz, 95% limits)
+Go2OscTripedalPronkCfg, Go2OscTripedalPronkRunnerCfg = STUDY_TASKS[
+    "go2osc_wide_tripedal_pronk"
+]
+# Stage 2 of the two hardware bundles (exports/tripedal_pronk, tripedal_trot)
+Go2OscTripedalPronkFtCfg, Go2OscTripedalPronkFtRunnerCfg = STUDY_TASKS[
+    "go2osc_wide_even2.5_deploy_track_clip_ft2"
+]
+Go2OscTripedalTrotFtCfg, Go2OscTripedalTrotFtRunnerCfg = STUDY_TASKS[
+    "go2osc_wide_deploy_robust_clip_ft2"
+]

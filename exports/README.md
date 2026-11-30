@@ -10,25 +10,38 @@ decentralized phase oscillators (Zhang et al., ICRA 2024). Two policies:
 
 Each bundle (go2_deploy format, `policy_bundle.load_bundle`) holds `policy.pt`
 (TorchScript, 54 observations -> 12 actions) and `deploy_meta.json`
-(observation layout and scaling, default pose, kp 20 / kd 0.5, command
-limits, oscillator settings). Custom implementation:
-`go2_deploy/custom_implementation/tripedal.py`.
+(observation layout and scaling, default pose, command limits, oscillator
+settings).
 
-## Deploying on the staff branch `test-11-19`
+## Deploying (staff `main`, CustomConfig interface)
 
-Copy `go2_deploy/custom_implementation/tripedal.py` to
-`go2_deploy/custom_implementation/tripedal_implementation_file.py` (the name
-that branch's `import_custom_impl.py` loads), plus the `gym/envs/go2/go2osc*.py`
-files and `gym/envs/__init__.py`. Then:
+Custom implementation: `go2_deploy/custom_implementation/tripedal.py`, one
+`CustomConfig` subclass per task (found by `task_name`). Everything is written
+out there, nothing is imported from the env or config, and
+`gym/envs/go2/test_go2osc.py::test_deploy_config_matches_training` checks it
+against the training configs. It also sets, on the first control step and
+before any command is sent: kp 20 / kd 0.5, no action smoothing, the command
+limits (forward 2 m/s, no sideways, turn 1 rad/s), and the front-right leg's
+outputs replaced by the constants that hold it tucked.
 
-    uv run --extra unitree_sdk python -m go2_deploy.deploy <nic> --bundle exports/tripedal_pronk
+| Class | `task_name` | Physics (oscillator steps per control step) |
+|---|---|---|
+| `TripedalTrackCurriculum100Hz` | `go2osc_track_curriculum_100hz` (recommended) | 100 Hz (1) |
+| `TripedalBaselineCurriculum100Hz`, `TripedalEvenCurriculum100Hz` | `go2osc_{baseline,even}_curriculum_100hz` | 100 Hz (1) |
+| `TripedalPronk` | `go2osc_wide_even2.5_deploy_track_clip_ft2` (`tripedal_pronk/`) | 500 Hz (5) |
+| `TripedalTrot` | `go2osc_wide_deploy_robust_clip_ft2` (`tripedal_trot/`) | 500 Hz (5) |
+| `TripedalPronkOneStage`, `TripedalBaseline`, `TripedalBaselineCurriculum` | `go2osc_wide_tripedal_pronk`, `go2osc_baseline`, `go2osc_baseline_curriculum` | 500 Hz (5) |
+
+From a training run in `logs/<task>/<run>/` (the run's saved `gym/envs`
+must declare the task literally, which runs from commit 79c929c on do):
+
+    uv run --frozen --extra unitree_sdk python -m go2_deploy.deploy <nic> --task go2osc_track_curriculum_100hz
+    uv run --frozen python scripts/export_go2_policy.py --task go2osc_track_curriculum_100hz --name tripedal_track [--run_name <run>]
+
+From a bundle (the two below, or one from `export_go2_policy.py`):
+
+    uv run --frozen --extra unitree_sdk python -m go2_deploy.deploy <nic> --bundle exports/tripedal_pronk
     uv run --frozen python scripts/deploy_go2_remote.py --bundle exports/tripedal_pronk --host unitree@10.42.0.1
-
-The bundle sets the task name, gains, pose, scaling and oscillator settings,
-and the custom implementation turns action smoothing off, so `deploy_config.py`
-needs no changes. Export new policies with `scripts/export_course_bundle.py`,
-not `export_go2_policy.py`, which writes go2trot's default pose and no
-oscillator settings.
 
 ## Training (task names, iterations, commits)
 
@@ -96,7 +109,9 @@ start/stop falls ≤2%, yaw ratio 0.7-1.3, lean ≤3°, time above the speed lim
 500 Hz ≤0.005%. Train about 3 seeds and pick with the evaluations below.
 `go2osc_baseline` (no curricula) learned a two-leg hop on FL+RL.
 
-Export a bundle from a trained run:
+Export a bundle from a trained run with the staff's `export_go2_policy.py`
+(above), or with this exporter, which also bakes the locked leg's constant
+outputs, kp/kd and the oscillator settings into the bundle:
 
     uv run --frozen scripts/export_course_bundle.py --task <task> --load_run <run> \
         --out logs/policies/<name> [--frequency 3.0] [--max_speed 2.0]
@@ -139,6 +154,9 @@ calf spikes: peak 1.36x the limit, 0.04-0.06% of the time.
 - **Action smoothing is turned off by the custom implementation** at its first
   control step (`DeployConfig.exp_moving_avg` defaults to True; training had
   none, and every simulated robot fell with it on).
+- **Remote buttons:** A starts the policy and X is the e-stop (staff
+  defaults); B and Y are not used by the staff code, so they set the walking
+  frequency here.
 
 ## Controls
 

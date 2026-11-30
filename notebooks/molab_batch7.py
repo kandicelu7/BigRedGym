@@ -6,7 +6,11 @@
 # on_cell_change = "lazy"
 # ///
 """Hardware policies on MoLab: train, evaluate, and download the runs and the
-results. BATCH 9 (default) trains the 100 Hz curriculum tasks from scratch
+results. BATCH 10 (default) trains go2osc_track_curriculum_100hz (the
+recommended task) again for deployment: the staff's go2_deploy loads a policy
+from logs/<task>/<run> through the run's saved gym/envs, which must declare
+the task literally (runs before commit 79c929c don't), 3 seeds of 2500
+iterations. BATCH 9 trains the 100 Hz curriculum tasks from scratch
 (go2osc_{baseline,track,even}_curriculum_100hz: pushes ramp in over the first
 500 iterations, start/stop over 800-1200, 95% torque clip, speed taper and a
 joint-speed penalty above 85%; 2500 iterations). BATCH 8 trains
@@ -130,11 +134,12 @@ def _():
     # go2osc_baseline; 2000 iterations from scratch). BATCH 7: the earlier
     # fine-tunes (1000 iterations from committed checkpoints).
     # BATCH 9: the 100 Hz curriculum tasks (baseline, speed tracking, even
-    # load; 2500 iterations from scratch).
-    BATCH = 9
+    # load; 2500 iterations from scratch). BATCH 10: the recommended task
+    # again, for a run folder the staff's go2_deploy can load (3 seeds).
+    BATCH = 10
     PART = None
-    SEEDS = 5
-    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500}[BATCH]
+    SEEDS = 3 if BATCH == 10 else 5
+    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500}[BATCH]
     DEVICE = "cuda:0"
     NUM_ENVS = 4096
     EVAL_JOBS = 2  # evaluations at once on the GPU
@@ -150,13 +155,14 @@ def _():
             "go2osc_track_curriculum_100hz",
             "go2osc_even_curriculum_100hz",
         ],
+        10: ["go2osc_track_curriculum_100hz"],
     }[BATCH]
-    # BATCH 9 splits the run queue (alternate runs) instead of the policies.
-    SETTINGS = _all if PART is None or BATCH == 9 else [_all[PART]]
+    # BATCH 9 and 10 split the run queue (alternate runs) instead of the policies.
+    SETTINGS = _all if PART is None or BATCH >= 9 else [_all[PART]]
     # Hardware tasks (go2osc_baseline...) have their own names.
     TASKS = [s if s.startswith("go2osc_") else f"go2osc_wide_{s}" for s in SETTINGS]
     QUEUE = [(t, k) for k in range(SEEDS) for t in TASKS]
-    if BATCH == 9 and PART is not None:
+    if BATCH >= 9 and PART is not None:
         QUEUE = QUEUE[PART::2]
     print(f"part {PART}: {SETTINGS}, {len(QUEUE)} runs of {MAX_ITERATIONS} iterations")
     for _t, _k in QUEUE:
