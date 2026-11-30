@@ -99,7 +99,7 @@ def _(Path, os):
 
 @app.cell
 def _():
-    BRANCH = "tripedal_test"
+    BRANCH = "tripedal_full"
     REPO_URL = "https://github.com/kandicelu7/BigRedGym.git"
     return BRANCH, REPO_URL
 
