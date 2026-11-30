@@ -6,7 +6,7 @@
 # on_cell_change = "lazy"
 # ///
 """Hardware policies on MoLab: train, evaluate, and download the runs and the
-results. BATCH 10 (default) trains go2osc_track_curriculum_100hz (the
+results. BATCH 10 (default) trains go2osc_track (go2osc_track_curriculum_100hz, the
 recommended task) again for deployment: the staff's go2_deploy loads a policy
 from logs/<task>/<run> through the run's saved gym/envs, which must declare
 the task literally (runs before commit 79c929c don't), 3 seeds of 2500
@@ -155,7 +155,7 @@ def _():
             "go2osc_track_curriculum_100hz",
             "go2osc_even_curriculum_100hz",
         ],
-        10: ["go2osc_track_curriculum_100hz"],
+        10: ["go2osc_track"],
     }[BATCH]
     # BATCH 9 and 10 split the run queue (alternate runs) instead of the policies.
     SETTINGS = _all if PART is None or BATCH >= 9 else [_all[PART]]

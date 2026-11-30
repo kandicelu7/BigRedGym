@@ -359,13 +359,13 @@ class TripedalBaselineCurriculum100Hz(TripedalPronk):
     substeps = 1
 
 
-class TripedalTrackCurriculum100Hz(TripedalPronk):
+class TripedalTrack(TripedalPronk):
     """Recommended task for training from scratch."""
 
-    task_name = "go2osc_track_curriculum_100hz"
+    task_name = "go2osc_track"
     substeps = 1
 
 
-class TripedalEvenCurriculum100Hz(TripedalPronk):
-    task_name = "go2osc_even_curriculum_100hz"
+class TripedalEven(TripedalPronk):
+    task_name = "go2osc_even"
     substeps = 1

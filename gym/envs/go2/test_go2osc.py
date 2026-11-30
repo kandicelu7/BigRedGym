@@ -244,8 +244,8 @@ def test_deploy_config_matches_training():
         "go2osc_baseline",
         "go2osc_baseline_curriculum",
         "go2osc_baseline_curriculum_100hz",
-        "go2osc_track_curriculum_100hz",
-        "go2osc_even_curriculum_100hz",
+        "go2osc_track",
+        "go2osc_even",
     ]
     for task in tasks:
         assert task in literal and task in task_dict, task

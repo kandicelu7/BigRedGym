@@ -26,8 +26,8 @@ outputs replaced by the constants that hold it tucked.
 
 | Class | `task_name` | Physics (oscillator steps per control step) |
 |---|---|---|
-| `TripedalTrackCurriculum100Hz` | `go2osc_track_curriculum_100hz` (recommended) | 100 Hz (1) |
-| `TripedalBaselineCurriculum100Hz`, `TripedalEvenCurriculum100Hz` | `go2osc_{baseline,even}_curriculum_100hz` | 100 Hz (1) |
+| `TripedalTrack` | `go2osc_track` (recommended) | 100 Hz (1) |
+| `TripedalEven`, `TripedalBaselineCurriculum100Hz` | `go2osc_even`, `go2osc_baseline_curriculum_100hz` | 100 Hz (1) |
 | `TripedalPronk` | `go2osc_wide_even2.5_deploy_track_clip_ft2` (`tripedal_pronk/`) | 500 Hz (5) |
 | `TripedalTrot` | `go2osc_wide_deploy_robust_clip_ft2` (`tripedal_trot/`) | 500 Hz (5) |
 | `TripedalPronkOneStage`, `TripedalBaseline`, `TripedalBaselineCurriculum` | `go2osc_wide_tripedal_pronk`, `go2osc_baseline`, `go2osc_baseline_curriculum` | 500 Hz (5) |
@@ -35,8 +35,8 @@ outputs replaced by the constants that hold it tucked.
 From a training run in `logs/<task>/<run>/` (the run's saved `gym/envs`
 must declare the task literally, which runs from commit 79c929c on do):
 
-    uv run --frozen --extra unitree_sdk python -m go2_deploy.deploy <nic> --task go2osc_track_curriculum_100hz
-    uv run --frozen python scripts/export_go2_policy.py --task go2osc_track_curriculum_100hz --name tripedal_track [--run_name <run>]
+    uv run --frozen --extra unitree_sdk python -m go2_deploy.deploy <nic> --task go2osc_track
+    uv run --frozen python scripts/export_go2_policy.py --task go2osc_track --name tripedal_track [--run_name <run>]
 
 From a bundle (the two below, or one from `export_go2_policy.py`):
 
@@ -88,9 +88,9 @@ criterion. Train several seeds and pick with the evaluations below.
 
 These tasks need only `gym/envs/go2/go2osc.py`, `gym/envs/go2/go2osc_config.py`
 and the registration in `gym/envs/__init__.py` on top of the staff code (no
-`--init_from`, no checkpoints). Recommended: `go2osc_track_curriculum_100hz`.
+`--init_from`, no checkpoints). Recommended: `go2osc_track`.
 
-    uv run --frozen scripts/train.py --task=go2osc_track_curriculum_100hz \
+    uv run --frozen scripts/train.py --task=go2osc_track \
         --device=cuda:0 --headless --seed=4
 
 | Task | Physics | Iterations | What it adds |
@@ -98,8 +98,8 @@ and the registration in `gym/envs/__init__.py` on top of the staff code (no
 | `go2osc_baseline` | 500 Hz | 2000 | baseline rewards, sim-to-real package, 95% torque/speed limits, full pushes from the start |
 | `go2osc_baseline_curriculum` | 500 Hz | 2000 | pushes ramp in over iterations 0-500; stops and at-rest starts ramp in over 800-1200 |
 | `go2osc_baseline_curriculum_100hz` | 100 Hz | 2500 | the same curricula, plus a joint-speed penalty above 85% of each joint's limit |
-| `go2osc_track_curriculum_100hz` | 100 Hz | 2500 | plus stronger speed and heading tracking |
-| `go2osc_even_curriculum_100hz` | 100 Hz | 2500 | plus the even-load reward |
+| `go2osc_track` (`go2osc_track_curriculum_100hz` in batch 9) | 100 Hz | 2500 | plus stronger speed and heading tracking |
+| `go2osc_even` (`go2osc_even_curriculum_100hz` in batch 9) | 100 Hz | 2500 | plus the even-load reward |
 
 The curricula count control steps and assume the default 4096 robots. Batch 9
 (5 seeds of each 100 Hz task, about 21 min each on a molab GPU) passed every
