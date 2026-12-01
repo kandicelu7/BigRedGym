@@ -246,10 +246,32 @@ def omega_cfgs(base_cfg, base_runner_cfg, experiment_name):
 
     class RunnerCfg(base_runner_cfg):
         class actor(base_runner_cfg.actor):
-            obs = base_runner_cfg.actor.obs + ["osc_omega"]
+            # 54 values, the full list (go2_deploy's CustomConfig.obs_vector)
+            obs = [
+                "base_ang_vel",  # 3
+                "projected_gravity",  # 3
+                "commands",  # 3
+                "dof_pos_obs",  # 12
+                "dof_vel",  # 12
+                "dof_pos_target",  # 12
+                "phase_obs",  # 8: cos then sin of each leg's phase
+                "osc_omega",  # 1: oscillator frequency [Hz]
+            ]
 
         class critic(base_runner_cfg.critic):
-            obs = base_runner_cfg.critic.obs + ["osc_omega"]
+            obs = [
+                "base_height",
+                "base_lin_vel",
+                "base_ang_vel",
+                "projected_gravity",
+                "commands",
+                "dof_pos_obs",
+                "dof_vel",
+                "dof_pos_target",
+                "phase_obs",
+                "phase_vel",
+                "osc_omega",
+            ]
 
         class runner(base_runner_cfg.runner):
             max_iterations = 1500
