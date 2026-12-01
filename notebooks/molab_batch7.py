@@ -10,7 +10,9 @@ results. BATCH 11 (default) trains go2osc_track on the PR #19 code
 (TRAIN_BRANCH tripedal_test: the staff code plus our four files, whose
 go2osc_config.py lists all 54 observations directly), so each run's saved
 snapshot shows the same 54-value list as the custom implementation; the
-evaluation still runs from BRANCH. 3 seeds of 2500 iterations.
+evaluation is skipped; instead each run is exported as a policy bundle
+(the staff's scripts/export_go2_policy.py, logs/policies/go2osc_track_seed<k>/)
+and the runs and bundles download as one zip. One seed (2), 2500 iterations.
 BATCH 10 trains go2osc_track (go2osc_track_curriculum_100hz, the
 recommended task) again for deployment: the staff's go2_deploy loads a policy
 from logs/<task>/<run> through the run's saved gym/envs, which must declare
@@ -151,10 +153,11 @@ def _():
     # load; 2500 iterations from scratch). BATCH 10: the recommended task
     # again, for a run folder the staff's go2_deploy can load (3 seeds).
     # BATCH 11: the same task trained on the PR #19 code (TRAIN_BRANCH), so
-    # its snapshot lists all 54 observations directly (3 seeds).
+    # its snapshot lists all 54 observations directly (one seed: 2).
     BATCH = 11
     PART = None
     SEEDS = 3 if BATCH >= 10 else 5
+    SEED_IDS = [2] if BATCH == 11 else list(range(SEEDS))
     MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500, 11: 2500}[BATCH]
     DEVICE = "cuda:0"
     NUM_ENVS = 4096
@@ -162,6 +165,8 @@ def _():
     # Friction-0.3 pass (readiness gate; ~60% of the grid's time): leave off
     # and run it later on the runs you pick, or set True to include it.
     RUN_FRICTION = False
+    # BATCH 11: no evaluation; the trained runs are exported as policy bundles.
+    RUN_EVAL = BATCH != 11
 
     _all = {
         7: ["deploy_robust_clip_ft2", "even2.5_deploy_track_clip_ft2"],
@@ -178,7 +183,7 @@ def _():
     SETTINGS = _all if PART is None or BATCH >= 9 else [_all[PART]]
     # Hardware tasks (go2osc_baseline...) have their own names.
     TASKS = [s if s.startswith("go2osc_") else f"go2osc_wide_{s}" for s in SETTINGS]
-    QUEUE = [(t, k) for k in range(SEEDS) for t in TASKS]
+    QUEUE = [(t, k) for k in SEED_IDS for t in TASKS]
     if BATCH >= 9 and PART is not None:
         QUEUE = QUEUE[PART::2]
     print(f"part {PART}: {SETTINGS}, {len(QUEUE)} runs of {MAX_ITERATIONS} iterations")
@@ -191,6 +196,7 @@ def _():
         MAX_ITERATIONS,
         NUM_ENVS,
         QUEUE,
+        RUN_EVAL,
         RUN_FRICTION,
         SETTINGS,
         TASKS,
@@ -260,6 +266,46 @@ def _(BATCH, DEVICE, ENV, MAX_ITERATIONS, NUM_ENVS, QUEUE, REPO, TRAIN_REPO, re,
     return (TRAIN_DONE,)
 
 
+@app.cell
+def _(BATCH, ENV, MAX_ITERATIONS, QUEUE, REPO, TRAIN_DONE, TRAIN_REPO, subprocess):
+    assert TRAIN_DONE
+    # BATCH 11: export each trained run as a policy bundle with the staff's
+    # exporter, on the PR #19 code (TRAIN_REPO, whose logs/ is REPO/logs):
+    # logs/policies/<task>_seed<k>/ (policy.pt, deploy_meta.json).
+    BUNDLES = []
+    if BATCH == 11:
+        for _task, _seed in QUEUE:
+            _runs = sorted(
+                (REPO / "logs" / _task).glob(f"*_seed{_seed}/model_{MAX_ITERATIONS}.pt")
+            )
+            if not _runs:
+                print(f"!!! {_task} seed{_seed}: no model_{MAX_ITERATIONS}.pt, not exported")
+                continue
+            _run = _runs[-1].parent
+            _name = f"{_task}_seed{_seed}"
+            print(f"\n=== export {_task}/{_run.name} -> logs/policies/{_name}", flush=True)
+            _res = subprocess.run(
+                [
+                    "uv", "run", "--frozen", "--extra", "gpu", "--no-dev",
+                    "python", "scripts/export_go2_policy.py",
+                    "--task", _task, "--name", _name, "--run_name", _run.name,
+                ],
+                cwd=TRAIN_REPO,
+                env={**ENV, "PYTHONUNBUFFERED": "1"},
+                capture_output=True,
+                text=True,
+            )  # fmt: skip
+            _out = [ln for ln in (_res.stdout + _res.stderr).splitlines() if ln.strip()]
+            print("\n".join(_out[-4:]), flush=True)
+            if _res.returncode != 0:
+                print(f"!!! export failed with code {_res.returncode}")
+                continue
+            BUNDLES.append(REPO / "logs" / "policies" / _name)
+        print(f"\nexported {len(BUNDLES)} bundle(s)")
+    EXPORT_DONE = True
+    return BUNDLES, EXPORT_DONE
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md("""
@@ -276,45 +322,48 @@ def _(mo):
 
 
 @app.cell
-def _(DEVICE, ENV, EVAL_JOBS, REPO, RUN_FRICTION, SETTINGS, TRAIN_DONE, subprocess):
+def _(DEVICE, ENV, EVAL_JOBS, REPO, RUN_EVAL, RUN_FRICTION, SETTINGS, TRAIN_DONE, subprocess):
     assert TRAIN_DONE
-    # The evaluation scripts import each other from scripts/; molab's Python
-    # does not put a script's folder on the import path (safe-path mode).
-    _env = {k: v for k, v in ENV.items() if k != "PYTHONSAFEPATH"}
-    _env["PYTHONPATH"] = str(REPO / "scripts")
-    _env["PYTHONUNBUFFERED"] = "1"
-    _failed = []
+    if not RUN_EVAL:
+        print("evaluation skipped (BATCH 11)")
+    else:
+        # The evaluation scripts import each other from scripts/; molab's Python
+        # does not put a script's folder on the import path (safe-path mode).
+        _env = {k: v for k, v in ENV.items() if k != "PYTHONSAFEPATH"}
+        _env["PYTHONPATH"] = str(REPO / "scripts")
+        _env["PYTHONUNBUFFERED"] = "1"
+        _failed = []
 
-    def _run(args):
-        cmd = ["uv", "run", "--frozen", "--extra", "gpu", "--no-dev", *args]
-        print("\n$ " + " ".join(args), flush=True)
-        p = subprocess.Popen(
-            cmd,
-            cwd=REPO,
-            env=_env,
-            text=True,
-            bufsize=1,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
-        for line in p.stdout:
-            if "Warning" not in line:
-                print(line, end="", flush=True)
-        if p.wait():
-            print(f"!!! failed with code {p.returncode}", flush=True)
-            _failed.append(args[0])
+        def _run(args):
+            cmd = ["uv", "run", "--frozen", "--extra", "gpu", "--no-dev", *args]
+            print("\n$ " + " ".join(args), flush=True)
+            p = subprocess.Popen(
+                cmd,
+                cwd=REPO,
+                env=_env,
+                text=True,
+                bufsize=1,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+            )
+            for line in p.stdout:
+                if "Warning" not in line:
+                    print(line, end="", flush=True)
+            if p.wait():
+                print(f"!!! failed with code {p.returncode}", flush=True)
+                _failed.append(args[0])
 
-    _gpu = ["--device", DEVICE, "--jobs", str(EVAL_JOBS)]
-    _run(["scripts/study_eval.py", "--wide", *_gpu])
-    _run(["scripts/push_eval.py", "--study", "--wide", *_gpu])
-    _run(["scripts/startstop_eval.py", "--study", "--settings", *SETTINGS, *_gpu])
-    if RUN_FRICTION:
-        _short = ["--robots", "16", "--settle", "6", "--measure", "6"]
-        _run(["scripts/study_eval.py", "--wide", *_gpu, *_short, "--friction", "0.3",
-              "--results", "friction0.3_wide"])  # fmt: skip
-    if _failed:
-        raise RuntimeError(f"failed: {_failed} (see above)")
-    print("\nevaluation finished")
+        _gpu = ["--device", DEVICE, "--jobs", str(EVAL_JOBS)]
+        _run(["scripts/study_eval.py", "--wide", *_gpu])
+        _run(["scripts/push_eval.py", "--study", "--wide", *_gpu])
+        _run(["scripts/startstop_eval.py", "--study", "--settings", *SETTINGS, *_gpu])
+        if RUN_FRICTION:
+            _short = ["--robots", "16", "--settle", "6", "--measure", "6"]
+            _run(["scripts/study_eval.py", "--wide", *_gpu, *_short, "--friction", "0.3",
+                  "--results", "friction0.3_wide"])  # fmt: skip
+        if _failed:
+            raise RuntimeError(f"failed: {_failed} (see above)")
+        print("\nevaluation finished")
     EVAL_DONE = True
     return (EVAL_DONE,)
 
@@ -333,8 +382,21 @@ def _(mo):
 
 
 @app.cell
-def _(BATCH, EVAL_DONE, MAX_ITERATIONS, PART, REPO, TASKS, WORK, mo, zipfile):
-    assert EVAL_DONE
+def _(
+    BATCH,
+    BUNDLES,
+    EVAL_DONE,
+    EXPORT_DONE,
+    MAX_ITERATIONS,
+    PART,
+    REPO,
+    RUN_EVAL,
+    TASKS,
+    WORK,
+    mo,
+    zipfile,
+):
+    assert EVAL_DONE and EXPORT_DONE
     _tag = "both" if PART is None else f"part{PART}"
     _out = WORK / "exports"
     _out.mkdir(parents=True, exist_ok=True)
@@ -350,32 +412,40 @@ def _(BATCH, EVAL_DONE, MAX_ITERATIONS, PART, REPO, TASKS, WORK, mo, zipfile):
                     if _f.is_file() and _keep:
                         _zf.write(_f, _f.relative_to(REPO))
                 print(f"runs: {_task}/{_run.name}")
-
-    _res_zip = _out / f"batch{BATCH}_results_{_tag}.zip"
-    _n = 0
-    with zipfile.ZipFile(_res_zip, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
-        _roots = [REPO / "logs" / "study_results", REPO / "results" / "study" / "runs"]
-        for _root in _roots:
-            for _f in sorted(_root.rglob("*")):
-                if _f.is_file() and any(f"{t}__" in _f.name for t in TASKS):
+        for _bundle in BUNDLES:  # BATCH 11: logs/policies/<task>_seed<k>/
+            for _f in sorted(_bundle.rglob("*")):
+                if _f.is_file():
                     _zf.write(_f, _f.relative_to(REPO))
-                    _n += 1
+            print(f"policy bundle: logs/policies/{_bundle.name}")
+
     print(f"\n{_runs_zip.name}: {_runs_zip.stat().st_size / 1e6:.1f} MB")
-    print(f"{_res_zip.name}: {_n} files, {_res_zip.stat().st_size / 1e6:.1f} MB")
-    mo.vstack(
-        [
-            mo.download(
-                data=lambda p=_runs_zip: p.read_bytes(),
-                filename=_runs_zip.name,
-                label="Download trained runs",
-            ),
+    _downloads = [
+        mo.download(
+            data=lambda p=_runs_zip: p.read_bytes(),
+            filename=_runs_zip.name,
+            label="Download trained runs"
+            + (" and policy bundles" if BUNDLES else ""),
+        )
+    ]
+    if RUN_EVAL:
+        _res_zip = _out / f"batch{BATCH}_results_{_tag}.zip"
+        _n = 0
+        with zipfile.ZipFile(_res_zip, "w", compression=zipfile.ZIP_DEFLATED) as _zf:
+            _roots = [REPO / "logs" / "study_results", REPO / "results" / "study" / "runs"]
+            for _root in _roots:
+                for _f in sorted(_root.rglob("*")):
+                    if _f.is_file() and any(f"{t}__" in _f.name for t in TASKS):
+                        _zf.write(_f, _f.relative_to(REPO))
+                        _n += 1
+        print(f"{_res_zip.name}: {_n} files, {_res_zip.stat().st_size / 1e6:.1f} MB")
+        _downloads.append(
             mo.download(
                 data=lambda p=_res_zip: p.read_bytes(),
                 filename=_res_zip.name,
                 label="Download evaluation results",
-            ),
-        ]
-    )
+            )
+        )
+    mo.vstack(_downloads)
     return
 
 
