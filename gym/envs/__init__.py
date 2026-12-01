@@ -79,6 +79,10 @@ runner_config_dict = {
     "Go2OscFrontLockedOmegaGait2RunnerCfg": ".go2.go2osc_config",
     "Go2OscFrontLockedOmegaStraightRunnerCfg": ".go2.go2osc_config",
     "Go2OscFrontLockedOmegaRobustRunnerCfg": ".go2.go2osc_config",
+    # Legacy 53-value observations: old fixed-frequency runs only
+    "Go2OscLegacyRunnerCfg": ".go2.go2osc_config",
+    "Go2OscFrontLockedLegacyRunnerCfg": ".go2.go2osc_config",
+    "Go2OscHindLockedLegacyRunnerCfg": ".go2.go2osc_config",
     "Go2OscBaselineRunnerCfg": ".go2.go2osc_config",
     "Go2OscBaselineCurriculumRunnerCfg": ".go2.go2osc_config",
     "Go2OscBaselineCurriculum100HzRunnerCfg": ".go2.go2osc_config",
@@ -123,16 +127,16 @@ task_dict = {
     "psd_pendulum": ["Pendulum", "PendulumPSDCfg", "PendulumPSDRunnerCfg"],
     "go2": ["Go2", "Go2Cfg", "Go2RunnerCfg"],
     "go2trot": ["Go2Trot", "Go2TrotCfg", "Go2TrotRunnerCfg"],
-    "go2osc": ["Go2Osc", "Go2OscCfg", "Go2OscRunnerCfg"],
+    "go2osc": ["Go2Osc", "Go2OscCfg", "Go2OscLegacyRunnerCfg"],
     "go2osc_front_locked": [
         "Go2Osc",
         "Go2OscFrontLockedCfg",
-        "Go2OscFrontLockedRunnerCfg",
+        "Go2OscFrontLockedLegacyRunnerCfg",
     ],
     "go2osc_hind_locked": [
         "Go2Osc",
         "Go2OscHindLockedCfg",
-        "Go2OscHindLockedRunnerCfg",
+        "Go2OscHindLockedLegacyRunnerCfg",
     ],
     "go2osc_front_locked_omega": [
         "Go2Osc",

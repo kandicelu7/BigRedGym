@@ -229,6 +229,52 @@ class Go2OscHindLockedRunnerCfg(Go2OscRunnerCfg):
         experiment_name = "go2osc_hind_locked"
 
 
+# Legacy 53-value observation list (no osc_omega). Only for loading the runs
+# and policies of the fixed-frequency tasks (go2osc, go2osc_front_locked,
+# go2osc_hind_locked and the go2osc_front_locked_v*_w* sweep), all trained
+# before 2026-12-01 with this list. Every task trained from now on uses the
+# full 54-value list of Go2OscRunnerCfg.
+LEGACY_ACTOR_OBS_53 = [
+    "base_ang_vel",  # 3
+    "projected_gravity",  # 3
+    "commands",  # 3
+    "dof_pos_obs",  # 12
+    "dof_vel",  # 12
+    "dof_pos_target",  # 12
+    "phase_obs",  # 8
+]
+LEGACY_CRITIC_OBS = [
+    "base_height",
+    "base_lin_vel",
+    "base_ang_vel",
+    "projected_gravity",
+    "commands",
+    "dof_pos_obs",
+    "dof_vel",
+    "dof_pos_target",
+    "phase_obs",
+    "phase_vel",
+]
+
+
+def legacy_obs(runner_cfg):
+    """runner_cfg with the legacy 53-value lists (old fixed-frequency runs)."""
+
+    class LegacyRunnerCfg(runner_cfg):
+        class actor(runner_cfg.actor):
+            obs = list(LEGACY_ACTOR_OBS_53)
+
+        class critic(runner_cfg.critic):
+            obs = list(LEGACY_CRITIC_OBS)
+
+    return LegacyRunnerCfg
+
+
+Go2OscLegacyRunnerCfg = legacy_obs(Go2OscRunnerCfg)
+Go2OscFrontLockedLegacyRunnerCfg = legacy_obs(Go2OscFrontLockedRunnerCfg)
+Go2OscHindLockedLegacyRunnerCfg = legacy_obs(Go2OscHindLockedRunnerCfg)
+
+
 def omega_cfgs(base_cfg, base_runner_cfg, experiment_name):
     """Variant of a task with the oscillator frequency drawn per episode.
 
@@ -343,8 +389,8 @@ def sweep_cfgs(speed, omega):
             class ranges(Go2OscFrontLockedCfg.commands.ranges):
                 lin_vel_x = [speed, speed]
 
-    class RunnerCfg(Go2OscFrontLockedRunnerCfg):
-        class runner(Go2OscFrontLockedRunnerCfg.runner):
+    class RunnerCfg(Go2OscFrontLockedLegacyRunnerCfg):  # old runs: 53 values
+        class runner(Go2OscFrontLockedLegacyRunnerCfg.runner):
             experiment_name = sweep_task_name(speed, omega)
             max_iterations = SWEEP_ITERATIONS
 
