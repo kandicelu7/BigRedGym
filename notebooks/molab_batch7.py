@@ -6,7 +6,12 @@
 # on_cell_change = "lazy"
 # ///
 """Hardware policies on MoLab: train, evaluate, and download the runs and the
-results. BATCH 10 (default) trains go2osc_track (go2osc_track_curriculum_100hz, the
+results. BATCH 11 (default) trains go2osc_track on the PR #19 code
+(TRAIN_BRANCH tripedal_test: the staff code plus our four files, whose
+go2osc_config.py lists all 54 observations directly), so each run's saved
+snapshot shows the same 54-value list as the custom implementation; the
+evaluation still runs from BRANCH. 3 seeds of 2500 iterations.
+BATCH 10 trains go2osc_track (go2osc_track_curriculum_100hz, the
 recommended task) again for deployment: the staff's go2_deploy loads a policy
 from logs/<task>/<run> through the run's saved gym/envs, which must declare
 the task literally (runs before commit 79c929c don't), 3 seeds of 2500
@@ -72,6 +77,7 @@ def _(mo):
 def _(Path, os):
     WORK = Path(os.environ.get("QGYM_WORKDIR") or Path.home() / "qgym")
     REPO = WORK / "QGym"
+    TRAIN_REPO = WORK / "QGym_train"  # TRAIN_BRANCH checkout (BATCH 11)
     WARP_CACHE = WORK / "warp_cache"
     WARP_CACHE.mkdir(parents=True, exist_ok=True)
 
@@ -94,32 +100,40 @@ def _(Path, os):
     }
     ENV["UV_PYTHON"] = "3.11"
     print(f"repo: {REPO}")
-    return ENV, REPO, WORK
+    return ENV, REPO, TRAIN_REPO, WORK
 
 
 @app.cell
 def _():
-    BRANCH = "tripedal_full"
+    BRANCH = "tripedal_full"  # evaluation scripts, earlier batches
+    TRAIN_BRANCH = "tripedal_test"  # PR #19 code: BATCH 11 trains from it
     REPO_URL = "https://github.com/kandicelu7/BigRedGym.git"
-    return BRANCH, REPO_URL
+    return BRANCH, REPO_URL, TRAIN_BRANCH
 
 
 @app.cell
-def _(BRANCH, ENV, REPO, REPO_URL, subprocess, textwrap):
+def _(BRANCH, ENV, REPO, REPO_URL, TRAIN_BRANCH, TRAIN_REPO, subprocess, textwrap):
     _script = textwrap.dedent(f"""
         set -euo pipefail
         command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
-        if [ -d {REPO}/.git ]; then
-            git -C {REPO} fetch origin {BRANCH}
-            git -C {REPO} checkout {BRANCH}
-            git -C {REPO} pull --ff-only
-        else
-            git clone --branch {BRANCH} {REPO_URL} {REPO}
-        fi
-        cd {REPO}
-        git log --oneline -1
         uv python install 3.11
-        uv sync --frozen --extra gpu --no-dev
+        for pair in "{REPO} {BRANCH}" "{TRAIN_REPO} {TRAIN_BRANCH}"; do
+            set -- $pair
+            if [ -d $1/.git ]; then
+                git -C $1 fetch origin $2
+                git -C $1 checkout $2
+                git -C $1 reset --hard origin/$2
+            else
+                git clone --branch $2 {REPO_URL} $1
+            fi
+            (cd $1 && echo "$2: $(git log --oneline -1)" && uv sync --frozen --extra gpu --no-dev)
+        done
+        # Runs trained in TRAIN_REPO land in REPO/logs (evaluation, download).
+        mkdir -p {REPO}/logs
+        if [ ! -L {TRAIN_REPO}/logs ]; then
+            rm -rf {TRAIN_REPO}/logs
+            ln -s {REPO}/logs {TRAIN_REPO}/logs
+        fi
     """)
     subprocess.run(["bash", "-c", _script], check=True, env=ENV)
     print("\nsetup done")
@@ -136,10 +150,12 @@ def _():
     # BATCH 9: the 100 Hz curriculum tasks (baseline, speed tracking, even
     # load; 2500 iterations from scratch). BATCH 10: the recommended task
     # again, for a run folder the staff's go2_deploy can load (3 seeds).
-    BATCH = 10
+    # BATCH 11: the same task trained on the PR #19 code (TRAIN_BRANCH), so
+    # its snapshot lists all 54 observations directly (3 seeds).
+    BATCH = 11
     PART = None
-    SEEDS = 3 if BATCH == 10 else 5
-    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500}[BATCH]
+    SEEDS = 3 if BATCH >= 10 else 5
+    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500, 11: 2500}[BATCH]
     DEVICE = "cuda:0"
     NUM_ENVS = 4096
     EVAL_JOBS = 2  # evaluations at once on the GPU
@@ -156,6 +172,7 @@ def _():
             "go2osc_even_curriculum_100hz",
         ],
         10: ["go2osc_track"],
+        11: ["go2osc_track"],
     }[BATCH]
     # BATCH 9 and 10 split the run queue (alternate runs) instead of the policies.
     SETTINGS = _all if PART is None or BATCH >= 9 else [_all[PART]]
@@ -186,15 +203,19 @@ def _(mo):
     ## Train
 
     About 40 min per run at 500 Hz physics (batches 7-8), 21 min at 100 Hz
-    (batch 9, 2500 iterations). Time the first run before
+    (batches 9-11, 2500 iterations). Time the first run before
     leaving it; rerun this cell after an interruption to continue.
     """)
     return
 
 
 @app.cell
-def _(DEVICE, ENV, MAX_ITERATIONS, NUM_ENVS, QUEUE, REPO, re, subprocess):
+def _(BATCH, DEVICE, ENV, MAX_ITERATIONS, NUM_ENVS, QUEUE, REPO, TRAIN_REPO, re, subprocess):
     import time as _time
+
+    # BATCH 11 trains on the PR #19 code (its logs/ is REPO/logs).
+    _train_cwd = TRAIN_REPO if BATCH == 11 else REPO
+    print(f"training from {_train_cwd}", flush=True)
 
     def _done(task, seed):
         return any(
@@ -216,7 +237,7 @@ def _(DEVICE, ENV, MAX_ITERATIONS, NUM_ENVS, QUEUE, REPO, re, subprocess):
         ]  # fmt: skip
         _proc = subprocess.Popen(
             _cmd,
-            cwd=REPO,
+            cwd=_train_cwd,
             env={**ENV, "PYTHONUNBUFFERED": "1"},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
