@@ -655,6 +655,37 @@ HARDWARE_TASKS["go2osc_even_curriculum_100hz"] = {
 # long names stay for the batch 9 runs.
 HARDWARE_TASKS["go2osc_track"] = HARDWARE_TASKS["go2osc_track_curriculum_100hz"]
 HARDWARE_TASKS["go2osc_even"] = HARDWARE_TASKS["go2osc_even_curriculum_100hz"]
+# Batch 12: the start/stop study. Existing reward settings of the wide study,
+# exactly as trained there (100 Hz physics, no actuator limits, no pushes,
+# friction range or sensor noise), with only the deployable start/stop
+# behaviour added: stop commands (a quarter of commands), starts at rest (30%
+# of resets), the standing oscillator regime (below 0.5 m/s: 1 Hz, ramped at
+# 4 Hz/s), the 2 m/s^2 command ramp, turning at up to 1 rad/s while moving
+# (the start/stop test turns), the stand-still reward (0.1), and the
+# start/stop curriculum of the hardware tasks (off until iteration 800, full
+# by 1200; 2000 iterations instead of 1500). Each compares with its original
+# setting's seeds.
+STARTSTOP = {
+    "stand_still": 0.1,
+    "osc": {"stop_threshold": 0.5, "stand_omega": 1.0, "omega_rate": 4.0},
+    "commands": {
+        "zero_prob": 0.25,
+        "max_accel": 2.0,
+        "yaw_vel": 1.0,
+        "startstop_ramp": [800 * 8, 1200 * 8],
+    },
+    "init_state": {"rest_prob": 0.3},
+    "max_iterations": 2000,
+}
+STARTSTOP_STUDY = ["baseline", "even2.5", "track2", "even2.5_track2"]
+_ORIGINAL_SETTINGS = {
+    **WIDE_SETTINGS,
+    **{k: v for batch in FOLLOWUP_BATCHES.values() for k, v in batch.items()},
+}
+FOLLOWUP_BATCHES[12] = {
+    f"{name}_startstop": {**_ORIGINAL_SETTINGS[name], **STARTSTOP}
+    for name in STARTSTOP_STUDY
+}
 WIDE_SETTINGS.update({k: v for b in FOLLOWUP_BATCHES.values() for k, v in b.items()})
 # Each follow-up setting's reference: the setting it adds one change to.
 FOLLOWUP_PARENTS = {
@@ -662,6 +693,8 @@ FOLLOWUP_PARENTS = {
     for b in FOLLOWUP_BATCHES.values()
     for k in b
 }
+# The start/stop study compares each setting with its original.
+FOLLOWUP_PARENTS.update({f"{name}_startstop": name for name in STARTSTOP_STUDY})
 
 
 # Wide-range study: the same settings over speeds to 4.5 m/s and oscillator

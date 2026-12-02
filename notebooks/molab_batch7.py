@@ -6,7 +6,13 @@
 # on_cell_change = "lazy"
 # ///
 """Hardware policies on MoLab: train, evaluate, and download the runs and the
-results. BATCH 11 (default) trains go2osc_track on the PR #19 code
+results. BATCH 12 (default) is the start/stop study: four reward settings of
+the wide study (baseline, even2.5, track2, even2.5_track2) exactly as trained
+there, with only start/stop added (go2osc_config.STARTSTOP; tasks
+go2osc_wide_<setting>_startstop), 3 seeds each, 2000 iterations, evaluated
+(grid, pushes, start/stop) and uploaded to W&B. 12 runs, about 17 min each;
+PART 0/1 split them over two notebooks.
+BATCH 11 trains go2osc_track on the PR #19 code
 (TRAIN_BRANCH tripedal_test: the staff code plus our four files, whose
 go2osc_config.py lists all 54 observations directly), so each run's saved
 snapshot shows the same 54-value list as the custom implementation; the
@@ -158,11 +164,12 @@ def _():
     # again, for a run folder the staff's go2_deploy can load (3 seeds).
     # BATCH 11: the same task trained on the PR #19 code (TRAIN_BRANCH), so
     # its snapshot lists all 54 observations directly (one seed: 2).
-    BATCH = 11
+    # BATCH 12: the start/stop study (four reward settings + start/stop).
+    BATCH = 12
     PART = None
     SEEDS = 3 if BATCH >= 10 else 5
     SEED_IDS = [2] if BATCH == 11 else list(range(SEEDS))
-    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500, 11: 2500}[BATCH]
+    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500, 11: 2500, 12: 2000}[BATCH]
     DEVICE = "cuda:0"
     NUM_ENVS = 4096
     EVAL_JOBS = 2  # evaluations at once on the GPU
@@ -189,6 +196,12 @@ def _():
         ],
         10: ["go2osc_track"],
         11: ["go2osc_track"],
+        12: [
+            "baseline_startstop",
+            "even2.5_startstop",
+            "track2_startstop",
+            "even2.5_track2_startstop",
+        ],
     }[BATCH]
     # BATCH 9 and 10 split the run queue (alternate runs) instead of the policies.
     SETTINGS = _all if PART is None or BATCH >= 9 else [_all[PART]]
