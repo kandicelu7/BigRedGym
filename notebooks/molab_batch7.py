@@ -34,6 +34,10 @@ committed checkpoint at 95% of the actuator torque and speed limits with
 Evaluation: the grid, pushes and start/stop (friction 0.3 if RUN_FRICTION),
 with a progress line per running run every minute.
 
+With WANDB (default on) and the WANDB_API_KEY secret set, each run's training
+curves, evaluation and run folder are uploaded to Weights & Biases
+(scripts/wandb_upload.py, project WANDB_PROJECT).
+
 Split over two notebooks with PART (BATCH 7/8 - 0: the first policy, 1: the
 second; BATCH 9 - 0 and 1 take alternate runs of the queue, 8 and 7; None:
 everything here). Run the cells top to bottom. Rerunning skips finished runs
@@ -167,6 +171,13 @@ def _():
     RUN_FRICTION = False
     # BATCH 11: no evaluation; the trained runs are exported as policy bundles.
     RUN_EVAL = BATCH != 11
+    # Weights & Biases: after training (and evaluation), upload each run's
+    # training curves, evaluation and run folder (scripts/wandb_upload.py).
+    # Needs the WANDB_API_KEY environment variable (molab secret); skipped
+    # without it. WANDB_ENTITY None: the key's default entity.
+    WANDB = True
+    WANDB_ENTITY = None
+    WANDB_PROJECT = "tripedal-go2"
 
     _all = {
         7: ["deploy_robust_clip_ft2", "even2.5_deploy_track_clip_ft2"],
@@ -200,6 +211,9 @@ def _():
         RUN_FRICTION,
         SETTINGS,
         TASKS,
+        WANDB,
+        WANDB_ENTITY,
+        WANDB_PROJECT,
     )
 
 
@@ -366,6 +380,48 @@ def _(DEVICE, ENV, EVAL_JOBS, REPO, RUN_EVAL, RUN_FRICTION, SETTINGS, TRAIN_DONE
         print("\nevaluation finished")
     EVAL_DONE = True
     return (EVAL_DONE,)
+
+
+@app.cell
+def _(
+    ENV,
+    EVAL_DONE,
+    EXPORT_DONE,
+    MAX_ITERATIONS,
+    QUEUE,
+    REPO,
+    WANDB,
+    WANDB_ENTITY,
+    WANDB_PROJECT,
+    subprocess,
+):
+    assert EVAL_DONE and EXPORT_DONE
+    # Weights & Biases: one W&B run per trained run (curves, evaluation, run
+    # folder as an artifact); re-running updates the same W&B runs.
+    if not WANDB:
+        print("W&B upload off (WANDB = False)")
+    elif not ENV.get("WANDB_API_KEY"):
+        print("W&B upload skipped: set the WANDB_API_KEY secret, then rerun this cell")
+    else:
+        _dirs = []
+        for _task, _seed in QUEUE:
+            _found = sorted(
+                (REPO / "logs" / _task).glob(f"*_seed{_seed}/model_{MAX_ITERATIONS}.pt")
+            )
+            if _found:
+                _dirs.append(str(_found[-1].parent))
+        _cmd = [
+            "uv", "run", "--frozen", "--extra", "gpu", "--no-dev",
+            "python", "scripts/wandb_upload.py", *_dirs,
+            "--project", WANDB_PROJECT, "--artifact",
+        ] + (["--entity", WANDB_ENTITY] if WANDB_ENTITY else [])  # fmt: skip
+        _res = subprocess.run(
+            _cmd, cwd=REPO, env={**ENV, "WANDB_SILENT": "true"}, capture_output=True, text=True
+        )
+        print((_res.stdout + _res.stderr)[-3000:])
+        if _res.returncode != 0:
+            print(f"!!! W&B upload failed with code {_res.returncode}")
+    return
 
 
 @app.cell(hide_code=True)
