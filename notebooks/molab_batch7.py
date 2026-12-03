@@ -153,7 +153,7 @@ def _(BRANCH, ENV, REPO, REPO_URL, TRAIN_BRANCH, TRAIN_REPO, subprocess, textwra
 
 
 @app.cell
-def _():
+def _(mo):
     # --- edit, then run --------------------------------------------------------
     # PART: 0 or 1 splits the two policies over two notebooks; None runs both.
     # BATCH 8: the hardware policies in one stage (tripedal_pronk,
@@ -213,6 +213,13 @@ def _():
     print(f"part {PART}: {SETTINGS}, {len(QUEUE)} runs of {MAX_ITERATIONS} iterations")
     for _t, _k in QUEUE:
         print(f"  {_t} seed{_k}")
+    # W&B API key (https://wandb.ai/authorize): typed here, it is used for the
+    # upload only and never saved in the notebook. A WANDB_API_KEY environment
+    # variable (e.g. a molab secret) works too and takes precedence.
+    wandb_key = mo.ui.text(
+        kind="password", label="W&B API key (not saved)", full_width=True
+    )
+    wandb_key
     return (
         BATCH,
         DEVICE,
@@ -227,6 +234,7 @@ def _():
         WANDB,
         WANDB_ENTITY,
         WANDB_PROJECT,
+        wandb_key,
     )
 
 
@@ -393,18 +401,6 @@ def _(DEVICE, ENV, EVAL_JOBS, REPO, RUN_EVAL, RUN_FRICTION, SETTINGS, TRAIN_DONE
         print("\nevaluation finished")
     EVAL_DONE = True
     return (EVAL_DONE,)
-
-
-@app.cell
-def _(mo):
-    # W&B API key (https://wandb.ai/authorize). Typed here, it is used for the
-    # upload only and never saved in the notebook; a WANDB_API_KEY environment
-    # variable (e.g. a molab secret) works too and takes precedence.
-    wandb_key = mo.ui.text(
-        kind="password", label="W&B API key (not saved)", full_width=True
-    )
-    wandb_key
-    return (wandb_key,)
 
 
 @app.cell
