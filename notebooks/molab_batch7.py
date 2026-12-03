@@ -396,6 +396,18 @@ def _(DEVICE, ENV, EVAL_JOBS, REPO, RUN_EVAL, RUN_FRICTION, SETTINGS, TRAIN_DONE
 
 
 @app.cell
+def _(mo):
+    # W&B API key (https://wandb.ai/authorize). Typed here, it is used for the
+    # upload only and never saved in the notebook; a WANDB_API_KEY environment
+    # variable (e.g. a molab secret) works too and takes precedence.
+    wandb_key = mo.ui.text(
+        kind="password", label="W&B API key (not saved)", full_width=True
+    )
+    wandb_key
+    return (wandb_key,)
+
+
+@app.cell
 def _(
     ENV,
     EVAL_DONE,
@@ -407,14 +419,16 @@ def _(
     WANDB_ENTITY,
     WANDB_PROJECT,
     subprocess,
+    wandb_key,
 ):
     assert EVAL_DONE and EXPORT_DONE
+    _key = ENV.get("WANDB_API_KEY") or wandb_key.value.strip()
     # Weights & Biases: one W&B run per trained run (curves, evaluation, run
     # folder as an artifact); re-running updates the same W&B runs.
     if not WANDB:
         print("W&B upload off (WANDB = False)")
-    elif not ENV.get("WANDB_API_KEY"):
-        print("W&B upload skipped: set the WANDB_API_KEY secret, then rerun this cell")
+    elif not _key:
+        print("W&B upload skipped: enter the API key in the box above (or set WANDB_API_KEY)")
     else:
         _dirs = []
         for _task, _seed in QUEUE:
@@ -429,7 +443,11 @@ def _(
             "--project", WANDB_PROJECT, "--artifact",
         ] + (["--entity", WANDB_ENTITY] if WANDB_ENTITY else [])  # fmt: skip
         _res = subprocess.run(
-            _cmd, cwd=REPO, env={**ENV, "WANDB_SILENT": "true"}, capture_output=True, text=True
+            _cmd,
+            cwd=REPO,
+            env={**ENV, "WANDB_API_KEY": _key, "WANDB_SILENT": "true"},
+            capture_output=True,
+            text=True,
         )
         print((_res.stdout + _res.stderr)[-3000:])
         if _res.returncode != 0:
