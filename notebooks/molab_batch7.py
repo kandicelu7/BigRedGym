@@ -279,7 +279,7 @@ def _(BATCH, DEVICE, ENV, MAX_ITERATIONS, NUM_ENVS, QUEUE, REPO, TRAIN_REPO, re,
         _proc = subprocess.Popen(
             _cmd,
             cwd=_train_cwd,
-            env={**ENV, "PYTHONUNBUFFERED": "1"},
+            env=dict(ENV, PYTHONUNBUFFERED="1"),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
@@ -326,7 +326,7 @@ def _(BATCH, ENV, MAX_ITERATIONS, QUEUE, REPO, TRAIN_DONE, TRAIN_REPO, subproces
                     "--task", _task, "--name", _name, "--run_name", _run.name,
                 ],
                 cwd=TRAIN_REPO,
-                env={**ENV, "PYTHONUNBUFFERED": "1"},
+                env=dict(ENV, PYTHONUNBUFFERED="1"),
                 capture_output=True,
                 text=True,
             )  # fmt: skip
@@ -441,7 +441,7 @@ def _(
         _res = subprocess.run(
             _cmd,
             cwd=REPO,
-            env={**ENV, "WANDB_API_KEY": _key, "WANDB_SILENT": "true"},
+            env=dict(ENV, WANDB_API_KEY=_key, WANDB_SILENT="true"),
             capture_output=True,
             text=True,
         )
