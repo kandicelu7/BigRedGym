@@ -283,3 +283,19 @@ def test_deploy_config_matches_training():
         assert impl.command_limits["lin_vel_y"] == env_cfg.commands.ranges.lin_vel_y
         lo, hi = osc.omega_range
         assert lo <= impl.frequency <= hi
+
+
+def test_standing_reward_pays_for_holding_still_once_stopped(monkeypatch):
+    task = make_task(num_envs=4)
+    monkeypatch.setattr(task.cfg.reward_settings, "stand_grace", 0.5)
+    monkeypatch.setattr(task.cfg.reward_settings, "stand_sigma", 1.0)
+    task.actuated_dof_indices = torch.arange(2)
+    # Robots: moving (never stopped), just stopped (braking), stopped and
+    # still, stopped but stepping in place (5 rad/s).
+    task.stop_time = torch.tensor([0.0, 0.3, 2.0, 2.0])
+    task.dof_vel = torch.tensor([[0.0, 0.0], [0.0, 0.0], [0.0, 0.0], [5.0, -5.0]])
+    reward = task._reward_standing()
+    assert reward[0] == 0.0 and reward[1] == 0.0  # not stopped / within the grace
+    assert torch.isclose(reward[2], torch.tensor(1.0))
+    assert reward[3] < 1e-6
+    assert torch.all(reward >= 0.0)

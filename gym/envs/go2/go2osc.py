@@ -464,6 +464,18 @@ class Go2Osc(Go2):
         speed = self.dof_vel[:, self.actuated_dof_indices].square().mean(dim=1)
         return -speed * scale
 
+    def _reward_standing(self):
+        """Reward standing still while commanded to stop (the positive
+        counterpart of stand_still): squared exponential of the mean squared
+        joint speed, width reward_settings.stand_sigma [rad/s], phased in
+        from stand_grace [s] after the stop command over the next stand_grace
+        seconds (braking is neither rewarded nor penalized). Zero while
+        moving."""
+        s = self.cfg.reward_settings
+        scale = torch.clamp((self.stop_time - s.stand_grace) / s.stand_grace, 0.0, 1.0)
+        speed = self.dof_vel[:, self.actuated_dof_indices].square().mean(dim=1)
+        return torch.exp(-speed / s.stand_sigma**2) * scale
+
     def _reward_joint_speed_limit(self):
         """Penalize joint speeds above reward_settings.speed_soft_limit of each
         joint's velocity limit: the excess as a share of the limit, summed

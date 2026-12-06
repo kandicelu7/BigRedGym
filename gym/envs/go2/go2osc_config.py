@@ -141,6 +141,10 @@ class Go2OscCfg(Go2Cfg):
         # Stand-still reward: off for stand_grace [s] after a stop command,
         # then phased in over the next stand_grace seconds.
         stand_grace = 0.5
+        # Standing reward (positive): exp(-mean squared joint speed /
+        # stand_sigma^2) while stopped; stepping in place (~25 (rad/s)^2)
+        # earns ~0, a slight sway (0.25) ~0.8.
+        stand_sigma = 1.0  # [rad/s]
         # Joint-speed penalty (weight joint_speed_limit): starts at this share
         # of each joint's velocity limit.
         speed_soft_limit = 0.85
@@ -199,6 +203,7 @@ class Go2OscRunnerCfg(Go2RunnerCfg):
                 cost_of_transport = 0.0
                 flight = 0.0
                 stand_still = 0.0
+                standing = 0.0
                 joint_speed_limit = 0.0
 
             class termination_weight:
@@ -686,6 +691,46 @@ FOLLOWUP_BATCHES[12] = {
     f"{name}_startstop": {**_ORIGINAL_SETTINGS[name], **STARTSTOP}
     for name in STARTSTOP_STUDY
 }
+# Batch 13: reward-value study with start/stop. Base: the wide study's
+# baseline (100 Hz, no actuator limits, no pushes/friction/sensor noise) with
+# start/stop (as STARTSTOP) phased in gradually over iterations 150-1100 of
+# 1500 (batch 12's reward levelled off ~300 iterations after start/stop
+# reached full strength, and gained nothing after 1500), and the positive
+# standing reward (1.0) instead of the stand_still penalty. Three rewards,
+# each at six values besides the shared base, densest where the original
+# study suggests the effect sets in:
+#   even load: even_load 0.5, 1, 1.5, 2.5, 3.5, 5 (base 0);
+#   speed and turn tracking: tracking_lin_vel, tracking_ang_vel and heading
+#     scaled together by 0.5, 0.75, 1.25, 1.5, 2, 2.5 (base 4 / 2 / 2);
+#   power: cost_of_transport 0.025, 0.05, 0.1, 0.15, 0.2, 0.3 (base 0).
+# Tasks go2osc_wide_s13_<setting>, 5 seeds each (19 settings, 95 runs).
+STARTSTOP_GRADUAL = {
+    "standing": 1.0,
+    "osc": {"stop_threshold": 0.5, "stand_omega": 1.0, "omega_rate": 4.0},
+    "commands": {
+        "zero_prob": 0.25,
+        "max_accel": 2.0,
+        "yaw_vel": 1.0,
+        "startstop_ramp": [150 * 8, 1100 * 8],
+    },
+    "init_state": {"rest_prob": 0.3},
+    "max_iterations": 1500,
+}
+_TRACK_BASE = {"tracking_lin_vel": 4.0, "tracking_ang_vel": 2.0, "heading": 2.0}
+S13_VALUES = {
+    "even": ("even_load", [0.5, 1.0, 1.5, 2.5, 3.5, 5.0]),
+    "track": ("x", [0.5, 0.75, 1.25, 1.5, 2.0, 2.5]),
+    "cot": ("cost_of_transport", [0.025, 0.05, 0.1, 0.15, 0.2, 0.3]),
+}
+FOLLOWUP_BATCHES[13] = {"s13_baseline": dict(STARTSTOP_GRADUAL)}
+for _reward, (_key, _values) in S13_VALUES.items():
+    for _v in _values:
+        if _reward == "track":
+            _w = {k: w * _v for k, w in _TRACK_BASE.items()}
+        else:
+            _w = {_key: _v}
+        FOLLOWUP_BATCHES[13][f"s13_{_reward}{_v:g}"] = {**STARTSTOP_GRADUAL, **_w}
+S13_SETTINGS = list(FOLLOWUP_BATCHES[13])
 WIDE_SETTINGS.update({k: v for b in FOLLOWUP_BATCHES.values() for k, v in b.items()})
 # Each follow-up setting's reference: the setting it adds one change to.
 FOLLOWUP_PARENTS = {
@@ -695,6 +740,9 @@ FOLLOWUP_PARENTS = {
 }
 # The start/stop study compares each setting with its original.
 FOLLOWUP_PARENTS.update({f"{name}_startstop": name for name in STARTSTOP_STUDY})
+# Batch 13 compares every setting with its shared base.
+FOLLOWUP_PARENTS.update({name: "s13_baseline" for name in S13_SETTINGS})
+FOLLOWUP_PARENTS["s13_baseline"] = "baseline"
 
 
 # Wide-range study: the same settings over speeds to 4.5 m/s and oscillator

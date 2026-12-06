@@ -6,7 +6,14 @@
 # on_cell_change = "lazy"
 # ///
 """Hardware policies on MoLab: train, evaluate, and download the runs and the
-results. BATCH 12 (default) is the start/stop study: four reward settings of
+results. BATCH 13 (default) is the reward-value study: even load (0.5, 1,
+1.5, 2.5, 3.5, 5), speed and turn tracking (x0.5, 0.75, 1.25, 1.5, 2, 2.5) and
+power (cost of transport 0.025, 0.05, 0.1, 0.15, 0.2, 0.3), each against a
+shared base with start/stop phased in gradually (iterations 150-1100 of 1500)
+and a positive standing reward; tasks go2osc_wide_s13_<setting>, 19 settings
+x 5 seeds = 95 runs of ~13 min (about 21 GPU-hours): split them with NPARTS
+notebooks, PART 0..NPARTS-1.
+BATCH 12 is the start/stop study: four reward settings of
 the wide study (baseline, even2.5, track2, even2.5_track2) exactly as trained
 there, with only start/stop added (go2osc_config.STARTSTOP; tasks
 go2osc_wide_<setting>_startstop), 3 seeds each, 2000 iterations, evaluated
@@ -165,11 +172,17 @@ def _(mo):
     # BATCH 11: the same task trained on the PR #19 code (TRAIN_BRANCH), so
     # its snapshot lists all 54 observations directly (one seed: 2).
     # BATCH 12: the start/stop study (four reward settings + start/stop).
-    BATCH = 12
+    # BATCH 13: the reward-value study (19 settings x 5 seeds).
+    BATCH = 13
+    # PART: None runs everything here; 0..NPARTS-1 takes every NPARTS-th run
+    # (batches 9-13), so NPARTS notebooks share the queue.
     PART = None
-    SEEDS = 3 if BATCH >= 10 else 5
+    NPARTS = 2
+    SEEDS = 3 if 10 <= BATCH <= 12 else 5
     SEED_IDS = [2] if BATCH == 11 else list(range(SEEDS))
-    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500, 11: 2500, 12: 2000}[BATCH]
+    MAX_ITERATIONS = {7: 1000, 8: 2000, 9: 2500, 10: 2500, 11: 2500, 12: 2000, 13: 1500}[
+        BATCH
+    ]
     DEVICE = "cuda:0"
     NUM_ENVS = 4096
     EVAL_JOBS = 2  # evaluations at once on the GPU
@@ -202,6 +215,28 @@ def _(mo):
             "track2_startstop",
             "even2.5_track2_startstop",
         ],
+        # go2osc_config.S13_SETTINGS
+        13: [
+            "s13_baseline",
+            "s13_even0.5",
+            "s13_even1",
+            "s13_even1.5",
+            "s13_even2.5",
+            "s13_even3.5",
+            "s13_even5",
+            "s13_track0.5",
+            "s13_track0.75",
+            "s13_track1.25",
+            "s13_track1.5",
+            "s13_track2",
+            "s13_track2.5",
+            "s13_cot0.025",
+            "s13_cot0.05",
+            "s13_cot0.1",
+            "s13_cot0.15",
+            "s13_cot0.2",
+            "s13_cot0.3",
+        ],
     }[BATCH]
     # BATCH 9 and 10 split the run queue (alternate runs) instead of the policies.
     SETTINGS = _all if PART is None or BATCH >= 9 else [_all[PART]]
@@ -209,7 +244,7 @@ def _(mo):
     TASKS = [s if s.startswith("go2osc_") else f"go2osc_wide_{s}" for s in SETTINGS]
     QUEUE = [(t, k) for k in SEED_IDS for t in TASKS]
     if BATCH >= 9 and PART is not None:
-        QUEUE = QUEUE[PART::2]
+        QUEUE = QUEUE[PART::NPARTS]
     print(f"part {PART}: {SETTINGS}, {len(QUEUE)} runs of {MAX_ITERATIONS} iterations")
     for _t, _k in QUEUE:
         print(f"  {_t} seed{_k}")
