@@ -125,7 +125,9 @@ def _(Path, os):
 @app.cell
 def _():
     BRANCH = "tripedal_full"  # evaluation scripts, earlier batches
-    TRAIN_BRANCH = "tripedal_test"  # PR #19 code: BATCH 11 trains from it
+    # BATCH 11 only: set to "tripedal_test" (the PR #19 code it trains from);
+    # None skips that second checkout and its install (all other batches).
+    TRAIN_BRANCH = None
     REPO_URL = "https://github.com/kandicelu7/BigRedGym.git"
     return BRANCH, REPO_URL, TRAIN_BRANCH
 
@@ -136,7 +138,7 @@ def _(BRANCH, ENV, REPO, REPO_URL, TRAIN_BRANCH, TRAIN_REPO, subprocess, textwra
         set -euo pipefail
         command -v uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
         uv python install 3.11
-        for pair in "{REPO} {BRANCH}" "{TRAIN_REPO} {TRAIN_BRANCH}"; do
+        for pair in "{REPO} {BRANCH}"{f' "{TRAIN_REPO} {TRAIN_BRANCH}"' if TRAIN_BRANCH else ""}; do
             set -- $pair
             if [ -d $1/.git ]; then
                 git -C $1 fetch origin $2
@@ -145,14 +147,15 @@ def _(BRANCH, ENV, REPO, REPO_URL, TRAIN_BRANCH, TRAIN_REPO, subprocess, textwra
             else
                 git clone --branch $2 {REPO_URL} $1
             fi
-            (cd $1 && echo "$2: $(git log --oneline -1)" && uv sync --frozen --extra gpu --no-dev)
+            (cd $1 && echo "$2: $(git log --oneline -1)" && uv sync -q --frozen --extra gpu --no-dev)
         done
-        # Runs trained in TRAIN_REPO land in REPO/logs (evaluation, download).
         mkdir -p {REPO}/logs
-        if [ ! -L {TRAIN_REPO}/logs ]; then
+        # Runs trained in TRAIN_REPO land in REPO/logs (evaluation, download).
+        if [ -d {TRAIN_REPO}/.git ] && [ ! -L {TRAIN_REPO}/logs ]; then
             rm -rf {TRAIN_REPO}/logs
             ln -s {REPO}/logs {TRAIN_REPO}/logs
         fi
+        df -h {REPO} | tail -1
     """)
     subprocess.run(["bash", "-c", _script], check=True, env=ENV)
     print("\nsetup done")
@@ -291,6 +294,9 @@ def _(BATCH, DEVICE, ENV, MAX_ITERATIONS, NUM_ENVS, QUEUE, REPO, TRAIN_REPO, re,
 
     # BATCH 11 trains on the PR #19 code (its logs/ is REPO/logs).
     _train_cwd = TRAIN_REPO if BATCH == 11 else REPO
+    assert BATCH != 11 or (TRAIN_REPO / ".git").is_dir(), (
+        'BATCH 11 needs TRAIN_BRANCH = "tripedal_test" (rerun setup)'
+    )
     print(f"training from {_train_cwd}", flush=True)
 
     def _done(task, seed):
